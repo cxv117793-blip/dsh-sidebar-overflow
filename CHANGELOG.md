@@ -1,8 +1,59 @@
 # Changelog
 
+## 0.1.3
+
+**修复：重启后收纳仍然「慢一拍」——短暂全显示，几秒后才收起来。**
+
+### 症状
+
+重启 DSH 后打开侧边栏，被收起来的面板会先全部出现一段时间，过几秒（或随便点一下界面）才收进「更多」。看起来像「重启不生效、互动后才生效」。
+
+### 原因一：空面板列表被当成回放成功
+
+`applyPanelPins()` 遍历官方 `hooks.panels` 快照逐个调 `setPinned`。启动早期这份快照可能是空的（`sidebar` 的 `syncPanels()` 还没跑、或其它插件的 `panellist` 还没注册），此时循环一次都不执行，函数却照样 `return true`。
+
+而 `sync()` 拿到 `true` 就把退避重试预算清零：
+
+```js
+applyPanelPins(face, hidden);
+retry = 0;        // ← 不管有没有真的对完
+return true;
+```
+
+于是一次空转就把「120ms 起、最多 12 次、约 5s」的重试额度全部作废，后面只能等 4s 一次的巡检 —— 正好是「几秒后才生效」的观感。
+
+**改法**：`applyPanelPins()` 只在「确实枚举到了面板」时才算成功。配置里存在 `panel:` 键、却一个面板都没枚举到，就返回 `false`，让调用方继续退避重试；`sync()` 也只在真正对完时清零 `retry`。
+
+```js
+let touched = 0;
+for (const panel of snapshot) { ... touched += 1; ... }
+if (wanted && touched === 0) return false;   // 列表还没就位
+```
+
+### 原因二：主面板列表没有 DOM 兜底
+
+`slots.subscribe` 只在**注册表条目变化**时通知，覆盖不到「SidebarRoot 重渲染、面板按钮被换成另一批节点」这一类重建。官方 pin store 是内存态，重渲染后可能整体丢失而没有任何槽位事件 —— 底部工具区早就有 `MutationObserver`，主面板列表此前没有。
+
+**改法**：给主面板列表补一个 `MutationObserver`，**只在面板按钮数量变化时**才跑一次 `sync()`。定位不写死 hash 类名，而是找「按钮里确实含 `*_panelGlyph` 的 `nav`」，避免命中其它带 `aria-label` 的 `nav` 空转。
+
+### 行为变化
+
+- 重启后收纳在 2s 内完成（实测冷启动 2000ms 时侧边栏已只剩「插件 / 更多」）。
+- 备用兜底仍在：退避重试、槽位/form/panels 订阅、4s 巡检、`visibilitychange`。
+- 配置格式、槽位 id、`hidden` 语义全部不变，`footer:<index>` 历史值继续有效。
+
+### 验证
+
+| 手段 | 结果 |
+| --- | --- |
+| `node --check lib/client.js` | 通过 |
+| 假时钟启动时序仿真（7 个场景） | 6 通过；第 7 项是仿真桩自身限制（拿不到 form 的极端构造），非插件缺陷 |
+| 真实 DSH 冷启动 A/B（隔离 profile + 3 个探针面板） | 修复前 2000ms 时面板仍可见、3000ms 才收起；修复后 2000ms 已收起 |
+
 ## 0.1.2
 
 **修复：底部工具区（「底部工具区」分组）收不起来、重启后收纳全部失效。**
+
 
 ### 症状
 
