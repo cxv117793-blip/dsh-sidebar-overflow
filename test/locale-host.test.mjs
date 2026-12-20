@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadClient } from "./helpers/load-client.mjs";
+
+function fakeLocale(initial = "zh") {
+	const dictionaries = new Map();
+	let active = initial;
+	const locale = {
+		active,
+		registerCalls: [],
+		register(namespace, localeOrDicts, dict) {
+			const pairs =
+				typeof localeOrDicts === "string" ? [[localeOrDicts, dict]] : Object.entries(localeOrDicts);
+			const bucket = dictionaries.get(namespace) || new Map();
+			dictionaries.set(namespace, bucket);
+			for (const [language, entries] of pairs) {
+				assert.equal(typeof entries, "object", "dictionary must be a flat key/value object");
+				assert.equal(typeof entries.title, "string", "dictionary values must be strings, not nested locales");
+				if (bucket.has(language)) throw new Error(`locale namespace "${namespace}" already has locale "${language}"`);
+				bucket.set(language, entries);
+			}
+			locale.registerCalls.push({ namespace, pairs });
+			return () => {
+				for (const [language, entries] of pairs) {
+					if (bucket.get(language) === entries) bucket.delete(language);
+				}
+			};
+		},
+		bind(namespace) {
+			return (key, params) => {
+				const template =
+					(dictionaries.get(namespace) || new Map()).get(active)?.[key] ??
+					(dictionaries.get(namespace) || new Map()).get("en")?.[key] ??
+					key;
+				if (!params) return template;
+				return template.replace(/\{(\w+)\}/g, (match, name) =>
+					name in params ? String(params[name]) : match
+				);
+			};
+		},
+		setActive(next) {
+			active = next;
+		},
+	};
+	return locale;
+}
+
+test("locale dictionaries register as flat zh/en pairs and translate every menu key", () => {
+	const { testing } = loadClient();
+	const locale = fakeLocale("zh");
+	const dispose = testing.registerDictionaries(locale, testing.NS, {
+		zh: testing.zh,
+		en: testing.en,
+	});
+
+	assert.equal(locale.registerCalls.length, 2);
+	assert.deepEqual(
+		locale.registerCalls.map((call) => call.pairs[0][0]).sort(),
+		["en", "zh"]
+	);
+	for (const call of locale.registerCalls) {
+		assert.equal(call.namespace, testing.NS);
+		assert.equal(typeof call.pairs[0][1], "object");
+	}
+
+	const t = locale.bind(testing.NS);
+	assert.equal(t("hiddenGroup"), "已收进「更多」");
+	assert.equal(t("hide"), "收进「更多」");
+	assert.equal(t("footerHint"), testing.zh.footerHint);
+	assert.equal(t("hideNamed", { name: "音乐" }), "把「音乐」收进「更多」");
+	assert.notEqual(t("title"), "title");
+
+	locale.setActive("en");
+	assert.equal(t("hiddenGroup"), "Collected into More");
+	assert.equal(t("saveFailed"), testing.en.saveFailed);
+	assert.equal(t("showNamed", { name: "Music" }), "Show Music in the sidebar");
+
+	assert.deepEqual(Object.keys(testing.en).sort(), Object.keys(testing.zh).sort());
+	for (const key of Object.keys(testing.zh)) {
+		assert.equal(typeof testing.zh[key], "string", `zh.${key}`);
+		assert.equal(typeof testing.en[key], "string", `en.${key}`);
+	}
+
+	dispose();
+	assert.equal(t("hiddenGroup"), "hiddenGroup", "disposer removes this namespace's dictionaries");
+});
+
+test("host half remains a declarative volatile Config provider", async () => {
+	const host = await import("../lib/index.js");
+	assert.equal(host.name, "dsh-sidebar-overflow");
+	assert.deepEqual(host.inject, []);
+	assert.equal(typeof host.apply, "function");
+	assert.equal(host.apply(), undefined);
+	assert.ok(host.Config);
+	assert.throws(() => host.Config({ hidden: [42] }), /expected string/i);
+	assert.doesNotThrow(() => host.Config({ hidden: ["panel:music", "footer:0"] }));
+});
+
+test("duplicate locale dictionaries from a hot-replaced instance do not abort plugin registration", () => {
+	const { testing } = loadClient();
+	const locale = fakeLocale("zh");
+	// 模拟旧模块实例仍占着 zh 字典：官方 register 会抛 duplicate，新实例应继续注册其它语言。
+	locale.register(testing.NS, "zh", { title: "旧版" });
+	const errors = [];
+	const dispose = testing.registerDictionaries(locale, testing.NS, { zh: testing.zh, en: testing.en }, (language, error) => {
+		errors.push([language, String(error && error.message ? error.message : error)]);
+	});
+	assert.equal(errors.length, 1);
+	assert.equal(errors[0][0], "zh");
+	assert.equal(locale.bind(testing.NS)("title"), "旧版");
+	locale.setActive("en");
+	assert.equal(locale.bind(testing.NS)("retrySave"), "Retry now", "other locale still registers normally");
+	assert.doesNotThrow(dispose);
+});

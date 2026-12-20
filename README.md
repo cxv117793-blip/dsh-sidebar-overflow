@@ -3,7 +3,7 @@
 > **把左侧边栏里不常用的入口收进「更多」，哪些留在外面由你决定。**
 > 点一下收起、点一下放回，改完立刻生效，DSH 重启后依然记得。
 
-[![release](https://img.shields.io/badge/release-v0.1.3-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
+[![release](https://img.shields.io/badge/release-v0.2.0-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe)](https://github.com/deepseek-ai)
 [![node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@
 
 DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插件市场、自动化任务、灵枢、上下文洞察、WSL…… 常用的其实没几个。
 
-这个插件**不新增按钮、也不改官方侧边栏的行为**。它往官方的 `sidebar.panellist.actions` 槽位注册一条，官方那条「更多」就会出现在**主导航列表末尾**；点开是一张清单，列出当前所有入口，**每个都能单独决定留在侧边栏还是收进「更多」**。
+这个插件通过官方 `sidebar.panellist.actions` 槽位扩展「更多」菜单：原生菜单里的固定/取消固定都会同步进持久化配置并在重启后回放，同时补上搜索、底部工具区收纳、分级恢复、失败重试和失效项清理。DSH **0.3.0-rc.4** 已自带行内取消固定和「更多」内恢复固定；插件检测到原生实现后会把未固定列表交给官方渲染，自己只追加增强区，避免同一浮层出现两套重复的恢复按钮。更老的 DSH 没有原生入口时，插件仍会自绘完整清单。
 
 收进去的没有消失 —— 点「更多」照样能打开，点「显示到侧边栏」就回来。
 
@@ -20,7 +20,7 @@ DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插�
 
 | 收起之后 | 菜单里可以逐个切换 |
 |---|---|
-| ![收起态](docs/sidebar.png) | ![菜单](docs/menu.png) |
+| ![收起态](docs/sidebar.png) | ![v0.2.0 在 DSH 0.3.0-rc.4 的实测菜单](docs/menu-v020.png) |
 
 菜单顶部的搜索框，入口多了以后按名字筛：
 
@@ -30,14 +30,18 @@ DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插�
 
 | | |
 |---|---|
-| **逐个选择** | 菜单里列出全部入口，一行一个，右边一个按钮切换「收进『更多』/ 显示到侧边栏」 |
-| **搜索过滤** | 菜单顶部有搜索框，输两个字就筛出来；无匹配时给明确空态，不会误显示成「还没收起任何按钮」 |
-| **一键还原** | 「全部恢复」把 `panel:` 与 `footer:` 两类键一次清空，全部放回 |
-| **失效条目清理** | 插件卸载后配置里会残留 `panel:<已删除的id>`，菜单会提示「另有 N 个条目已失效」，点「全部恢复」即可清掉 |
+| **逐个选择** | 在插件自己的清单里逐行收起/放回；DSH 0.3.0-rc.4 的原生未固定行由官方菜单渲染，可直接打开或固定 |
+| **搜索过滤** | 搜索框筛选本插件列出的仍在侧栏面板与底部按钮；无匹配时给明确空态。官方原生未固定区不受它过滤 |
+| **分级还原** | 「仅恢复插件收起项」只放回插件接管的条目并保留原生手动取消固定；「全部恢复」才清空全部配置并固定所有可固定面板 |
+| **原生双向同步** | 从官方行内图钉或自带「更多」取消固定也会被接管并写入 `hidden`；原生固定回来则移除配置，重启不回退、不反弹 |
+| **失败可恢复** | 原生同步写入失败保留待保存意图，自动指数退避，并在菜单顶部显示尚未保存数量与「立即重试」 |
+| **失效条目清理** | 「清理失效项」只移除已失效、越界或无法识别的键，保留其它有效面板/底部选择；不再用「全部恢复」连带清空 |
 | **底部工具区** | 侧边栏底部那排小按钮（用量、余额之类）也能隐藏 |
 | **即时生效** | 点完就变，不用刷新、不用重启 |
 | **重启保留** | 选择写进 profile 的 `cordis.patch.yml`，DSH 重启后自动回放 |
 | **中英双语** | 跟随 DSH 语言设置 |
+| **失败有提示** | 写入失败时显示错误并保持原状态，不会出现界面已变、刷新又变回去 |
+| **状态可读** | 读取中、只读、保存失败都有文字说明；切换成功后把焦点交给同名动作并通过 live region 播报 |
 
 ## 安装
 
@@ -64,7 +68,7 @@ https://github.com/cxv117793-blip/dsh-sidebar-overflow
 | 用途 | 地址 |
 |---|---|
 | 永远指向最新版（文件名固定） | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest/download/dsh-sidebar-overflow.tgz` |
-| 锁定 v0.1.2 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.1.2/dsh-sidebar-overflow-0.1.2.tgz` |
+| 锁定 v0.2.0 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.2.0/dsh-sidebar-overflow-0.2.0.tgz` |
 
 也可以先下载再装：
 
@@ -83,20 +87,24 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
 
 **完全退出应用**（`文件 → 退出`，或托盘右键退出）再启动。
 
-刷新页面不够 —— 客户端模块只在应用启动时装配一次。这一步没做，界面不会出现「更多」。装好后主导航列表末尾会多出一行「更多」（宽侧边栏时带文字，窄侧边栏时只有一个图标）。
+客户端模块在应用启动时装配。装好后在 DSH 0.3.0-rc.4 中原生「更多」始终存在，本插件的增强区排在其后；编辑器/热刷新场景仅在宿主明确重新加载该插件代码后才会生效。
 
 ## 使用
 
-点侧边栏里的「更多」：
+点侧边栏里的「更多」。在 DSH 0.3.0-rc.4：
 
-- **已收进「更多」** 分组：点右边「显示到侧边栏」把它放回；
-- **留在侧边栏** 分组：点右边「收进『更多』」把它挪走；
-- **底部工具区** 分组：底部那排按钮，同样两个方向的切换；
-- 分组标题右侧有「全部恢复」。
+- 上方是**官方原生未固定区**：每行有图标，点名称直接打开、不改固定状态；右侧图钉把该入口放回侧边栏，本插件把这次原生恢复写入配置，之后巡检不会抢回收起；直接点侧栏行内图钉取消固定也会自动加入 `hidden`；
+- 插件增强区顶部是「搜索仍在侧边栏的面板…」，随后是「已收进更多 · N」计数与「清理失效项」「仅恢复插件收起项」「全部恢复」；
+- **留在侧边栏** 只列当前确实钉在侧栏且未被配置收起的入口，点右侧「收进更多」把它移到上方原生区；
+- **底部工具区** 可逐项隐藏/显示；只隐藏底部按钮时不会误显示「还没有收起的面板」；
+- 原生写入失败或宿主只读时，搜索框下方显示未保存数量与「立即重试」；恢复写入后自动消失；
+- 操作成功后有屏读状态播报；切换导致行卸载/重排时焦点跟到新的同名动作（原生模式跟到同名官方固定按钮，回车即可执行），全部恢复/清理后回到搜索框；
+
+没有原生 `entry-customization` 的旧 DSH 上，插件自绘「已收进『更多』」分组，行为与 0.1.3 相同。
 
 「插件」这个入口是**故意锁死**的 —— 它是插件管理器的入口，收起来就没地方装插件了。点它会提示「该面板不能收起」。
 
-「更多」按钮是**常驻**的：插件一装上，它就在主导航列表末尾，不管你有没有收过东西（因为插件往 `sidebar.panellist.actions` 槽位注册了一条，官方 shell 只要看到该槽位非空就渲染这个按钮）。全部恢复后按钮不会消失，但菜单会显示「还没有收起来的按钮」，侧边栏看起来和没装插件时一样。
+旧 DSH 上「更多」按钮由非空的 `sidebar.panellist.actions` 槽位撑起来；0.3.0-rc.4 的官方插件本来就往该槽位注册了原生内容，所以按钮常驻且由官方拥有。全部恢复且没有底部隐藏时，插件区显示「还没有收起的面板」，侧边栏恢复原样。
 
 ## 配置
 
@@ -131,9 +139,9 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
    官方 sidebar shell 里 `hasEntryActions` 直接来自 `ctx.slots.entriesOfSlot("sidebar.panellist.actions").length > 0`。本插件注册一条进该槽位，官方按钮就渲染出来，菜单内容由我们提供。
 
 2. **控制主列表显示谁**
-   官方 shell 用 `panels.filter(({ id }) => id === "plugins" || !unpinned.includes(id))` 决定主列表，`unpinned` 来自 `createPanelPins()` 的内存 store。它的写入口 `setPinned(id, pinned)` 由 sidebar 插件通过 `injectProps()` 下发；本插件在 `apply()` 里从 `ctx.slots.entriesOfSlot("sidebar")[0].inject()` 取到**同一份闭包**，所以启动时不用打开菜单就能恢复收纳状态。
+   官方 shell 用 `panels.filter(({ id }) => id === "plugins" || !unpinned.includes(id))` 决定主列表，`unpinned` 来自 `createPanelPins()` 的内存 store。它的写入口 `setPinned(id, pinned)` 由 sidebar 插件通过 `injectProps()` 下发；本插件从 `ctx.slots.entriesOfSlot("sidebar")[0].inject()` 取到**同一份闭包**，启动时不用打开菜单就能恢复收纳状态。
 
-   `setPinned` 是幂等的（状态已一致就直接 return），所以重复调用不会引发重渲染循环。
+   本插件用一份 `owned` 集合只管理**自己收起的面板**：配置移除时只放回这些，卸载时也只还原这些。你通过 DSH 自带「更多」菜单取消固定的其它面板不会被巡检强行钉回去。回放前先比较官方 `entryPins` 快照，状态一致就不调用写入口。
 
 3. **持久化**
    官方 pin store 是纯内存态（刷新即还原）。落盘由本插件 Host 半边的 `Config`（`hidden: string[]`）承担，走 `configForms` 实时读写 —— 点一下立刻写进 `cordis.patch.yml`。
@@ -141,7 +149,7 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
    字段全部标了 `.volatile()`：它的语义是「值变化不触发插件重载」，**不是**「不落盘」。配置照常写入磁盘。
 
 4. **底部工具区**
-   `sidebar.footer.action` 没有对应的官方 pin 机制，只能按 DOM 兄弟节点顺序做 best-effort 隐藏；匹配不到就静默跳过，不影响主功能。
+   `sidebar.footer.action` 没有对应的官方 pin 机制，只能按 DOM 兄弟节点顺序做 best-effort 隐藏；匹配不到就静默跳过，不影响主功能。观察器每次从最新配置读取要藏的键，并会在槽位重建后重新挂载。
 
 5. **启动稳定性**
    只硬注入 `slots`。`locale` 与 `configForms` 都是启动后期才就位的服务：`locale` 自己注入 `remote` + `configForms`，而 `configForms` 的宿主 `ui-settings` 挂在 `remote` → `connection` 这条重连链下游，首次连接成功的事件必然晚于宿主的启动检查点。Cordis 的 `inject` 数组全是**必需依赖**——其中任一服务重新 `provide`（uid 变化）就会让纤维先 `unload` 再 `reload`，这段时间状态是 `UNLOADING`/`LOADING`。如果它们写在主条目的 `inject` 里，宿主检查那一刻就可能读到 `loading`，判定 `entry did not activate` 并中止整个 UI 挂载（v0.1.0 在部分机器上偶发启动失败即此故）。现在改成 `ctx.inject(["locale", "configForms"], (sub) => {…})` 子纤维注入：主条目只依赖稳定的 `slots`，服务到齐后子纤维自己加载，中途抖动不再波及主条目。
@@ -157,8 +165,9 @@ Host 半边（`lib/index.js`）只有 43 行，只声明设置项，`apply()` �
 | 「插件」入口不能收 | 锁死的，见上 |
 | 没有拖拽排序 | 这一版只做「收起 / 显示」，不做重排 |
 | 菜单不记忆滚动位置 | 每次打开都从顶部开始 |
+| 搜索不覆盖官方原生未固定区 | rc.4 中该区与插件增强区是同一浮层内的两个独立槽位内容；官方区由官方菜单管理 |
 
-如果底部那条「失效条目」的提示一直在，点「全部恢复」就能清干净。
+如果底部那条「失效条目」的提示一直在，点「清理失效项」只移除它们；「全部恢复」仍会清空全部并重新固定所有可固定面板。`footer:` 只接受 `0`、`1` 这样的规范非负整数；`footer:`、`footer:01`、负数等脏键只会被计入失效提示，不会被映射到真实按钮。
 
 ## 常见问题
 
@@ -172,10 +181,10 @@ Host 半边（`lib/index.js`）只有 43 行，只声明设置项，`apply()` �
 这就是「按顺序记忆」的代价：装/卸插件后序号整体平移。打开菜单，把当前错位的那两项重新点一遍即可。
 
 **会不会把侧边栏搞坏？**
-不会。插件停用/卸载时会把官方 pin store 还原成全可见、并用 `data-dso-hid` 标记还原被藏起来的底部按钮，不需要刷新自救。所有 DOM 操作都包在 `try/catch` 里，取不到元素就静默跳过。
+不会。插件停用/卸载时只把自己收起的面板放回、保留你的手动取消固定，并用 `data-dso-hid` 标记还原被藏起来的底部按钮，不需要刷新自救。观察器与同步逻辑的异常会记录一次警告并继续重试，不会让整个侧边栏一起崩掉。
 
 **支持哪些 DSH 版本？**
-开发与实测环境是 DSH **0.2.1-rc.3**（CLI `0.2.0-rc.2`）。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入，没有声明 `engines.dsh` 硬约束 —— 但它确实没有在更老的版本上验证过。
+0.2.0 在 DSH **0.3.0-rc.4**（桌面版，Electron）上完成实机验证，包括真实键盘 Home/End、Esc、Enter、Tab、焦点交接、原生双向同步和重建保留。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入；没有声明 `engines.dsh` 硬约束，更老的版本请先在隔离 profile 验证。
 
 ## 安全边界
 
@@ -192,8 +201,10 @@ Host 半边（`lib/index.js`）只有 43 行，只声明设置项，`apply()` �
 git clone https://github.com/cxv117793-blip/dsh-sidebar-overflow.git
 cd dsh-sidebar-overflow
 
-node --check lib/client.js
-node --check lib/index.js
+npm test
+npm run check
+npm run benchmark
+npm run release:check
 ```
 
 装到本地 profile 调试（desktop 用应用内「从本地目录」安装）：
@@ -202,42 +213,51 @@ node --check lib/index.js
 dsh plugin --profile <profile> add file:<本仓库绝对路径>
 ```
 
-改完客户端代码后**完全退出应用**再启动；只刷新页面不会重新加载模块。
+改完客户端代码后，在 DSH 中完全退出并重启，或使用宿主/`dsh-unlag` 提供的「解除卡顿」重建页面以重新装配插件；单按浏览器刷新键不保证换掉已加载的模块。
 
 结构：
 
 ```text
-lib/index.js      宿主半边：只声明 Config，43 行
-lib/client.js     浏览器半边：菜单 UI + 收纳逻辑，816 行
+lib/index.js      宿主半边：只声明 Config
+lib/client.js     浏览器半边：菜单 UI + 收纳逻辑
 locale/{zh,en}.json
 cordis.patch.yml  loader 补丁，告诉 DSH 有这么一个插件
 icon.svg
 docs/             README 用的截图（不打进 npm 包）
+test/             Node 内置测试运行器用例（不随包发布）
+scripts/          基准脚本（不随包发布）
 ```
 
 ## English
 
-**dsh-sidebar-overflow** adds a **More** entry to the end of the DeepSeek Harness
-left sidebar's panel list, so you can choose — entry by entry — which icons stay visible
-and which collapse into that menu.
+**dsh-sidebar-overflow** extends the DeepSeek Harness sidebar's **More** area through
+official slots: native pin and unpin actions both persist across restarts, and the plugin
+adds search, footer-action hiding, tiered restore, retryable native writes, and stale-key cleanup. DSH **0.3.0-rc.4** ships its own
+unpinned list and native pin actions; when the plugin detects that built-in
+`entry-customization`, it lets the native rows render first and contributes only the
+enhancement area, so restore controls are not duplicated. Older DSH versions without it
+fall back to the plugin's full list.
 
 DSH's left rail gets crowded fast once a handful of plugins are installed. The plugin
 lists every entry in one menu and lets you toggle each of them between *in the sidebar*
 and *collected into More*. Collected entries are not gone — one click on **More** and
 they are back.
 
-![Sidebar with the More menu open](docs/menu.png)
+![Sidebar with the More menu open on DSH 0.3.0-rc.4](docs/menu-v020.png)
 
 Highlights:
 
 - **Per-entry control.** Every row has a button that flips it between visible and collected.
-- **Search.** A filter box at the top of the menu; a distinct empty state when nothing matches.
-- **Restore all.** One button clears both `panel:` and `footer:` keys and puts everything back.
-- **Stale-key cleanup.** Uninstalled plugins leave `panel:<id>` entries behind; the menu reports them and Restore all removes them.
+- **Search.** A filter box for the plugin's pinned-panel and footer rows, with a distinct empty state. Native unpinned rows above it are managed by DSH itself.
+- **Tiered restore.** Restore plugin-collected only releases entries owned by this plugin and leaves native manual unpins alone; Restore all clears every key and pins every pinnable panel.
+- **Bidirectional native sync.** A native unpin is adopted into `hidden`; a native pin removes the key. Both survive reload without the patrol undoing the user's choice.
+- **Durable native writes.** Failed native preference writes stay queued with exponential backoff. The menu shows the unsaved count and a Retry now action above the scroll area.
+- **Stale-key cleanup.** Removes only missing, out-of-range, or malformed keys while keeping valid selections.
 - **Footer actions.** The small buttons at the bottom of the rail (usage, balance, …) can be hidden too.
 - **Instant, and it survives restarts.** Selections are written to the profile's `cordis.patch.yml`
   and replayed on the next launch.
 - **Bilingual** — follows the DSH language setting.
+- **Visible feedback.** Loading, read-only, and failed saves are announced outside the scrolling list. Successful toggles are broadcast through a live region and move focus to the matching action — including the native pin button after collecting an entry.
 
 ### Install
 
@@ -246,7 +266,7 @@ is refused on purpose. Use *Settings → Plugins → Add plugin* and pick either
 directory, the GitHub URL, or a `.tgz` from
 [Releases](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest).
 
-Then **fully quit** the app — reloading the page does not load the client module.
+Then restart the app (or use the host's clear-lag page rebuild) so the updated client module is assembled.
 
 Non-desktop profiles can use the CLI:
 
@@ -263,13 +283,20 @@ no component replacement:
    non-empty (`entriesOfSlot(...).length > 0`). We register one entry there and supply the
    menu body.
 2. Visibility is driven by the stock `setPinned()` closure, obtained from
-   `ctx.slots.entriesOfSlot("sidebar")[0].inject()` — the same closure the shell itself uses,
-   so state is restored at startup without opening the menu.
+   `ctx.slots.entriesOfSlot("sidebar")[0].inject()`. The pin reconciler owns only entries
+   this plugin collected, restores them on config removal/dispose, and checks `entryPins`
+   before writing. On the same official store, a native pin removes the id from `unpinned`
+   and hands ownership back; a native unpin adds the id and is adopted as owned. A durable
+   pending map coalesces the latest intent per id, writes through the same serialized
+   `configForms` queue as explicit menu actions, keeps failed writes with exponential backoff,
+   and lets explicit UI writes override only the ids they actually touched. A new store means
+   SidebarRoot was rebuilt, so both persisted hides and pending adopted intents are replayed.
 3. Persistence is the plugin's own Host `Config` (`hidden: string[]`), written live through
    `configForms` into the profile's `cordis.patch.yml`. Fields are marked `.volatile()`,
    which means "do not reload the plugin on change" — not "do not persist".
 4. Footer actions have no official pin mechanism, so they are hidden best-effort by DOM
-   sibling order.
+   sibling order. The watcher reads the latest form snapshot on every flush and reattaches
+   when its container is replaced. Only canonical `footer:0`, `footer:1`, … keys apply.
 5. Only `slots` is a hard inject. `locale` and `configForms` arrive late — `locale`
    injects `remote` + `configForms`, and `configForms`' host `ui-settings` sits
    downstream of the `remote` → `connection` reconnect loop, so the first successful
@@ -279,6 +306,9 @@ no component replacement:
    could be sampled by the boot check, which then reports `entry did not activate` and
    aborts the whole UI mount. They now live in a `ctx.inject([...], (sub) => {…})` child
    fiber, so the main entry only depends on the stable `slots` service.
+   Dictionary registration is duplicate-tolerant and menu lookup has a local fallback:
+   a hot-replaced module instance sharing an old locale singleton no longer aborts startup
+   restoration or leaks raw translation keys.
 
 ### Known limitation
 
@@ -288,9 +318,9 @@ again if a hide lands on the wrong button.
 
 ### Compatibility
 
-Developed and tested against DSH **0.2.1-rc.3**. The plugin declares no `engines.dsh`
-constraint; it only relies on the `slots`, `locale` and `configForms` service faces, but has
-not been verified on older releases.
+Verified on DSH **0.3.0-rc.4** Desktop. The plugin declares no `engines.dsh` constraint; it
+relies on the `slots`, `locale` and `configForms` service faces. Verify older releases in an
+isolated profile first.
 
 Requires Node `^22.19.0 || >=24.0.0`.
 
