@@ -45,18 +45,16 @@ function fakeLocale(initial = "zh") {
 	return locale;
 }
 
-test("locale dictionaries register as flat zh/en pairs and translate every menu key", () => {
+test("locale dictionaries register as flat per-language pairs for all eight DSH locales", () => {
 	const { testing } = loadClient();
 	const locale = fakeLocale("zh");
-	const dispose = testing.registerDictionaries(locale, testing.NS, {
-		zh: testing.zh,
-		en: testing.en,
-	});
+	const languages = ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"];
+	const dispose = testing.registerDictionaries(locale, testing.NS, testing.DICTIONARIES);
 
-	assert.equal(locale.registerCalls.length, 2);
+	assert.equal(locale.registerCalls.length, languages.length);
 	assert.deepEqual(
 		locale.registerCalls.map((call) => call.pairs[0][0]).sort(),
-		["en", "zh"]
+		[...languages].sort()
 	);
 	for (const call of locale.registerCalls) {
 		assert.equal(call.namespace, testing.NS);
@@ -75,10 +73,26 @@ test("locale dictionaries register as flat zh/en pairs and translate every menu 
 	assert.equal(t("saveFailed"), testing.en.saveFailed);
 	assert.equal(t("showNamed", { name: "Music" }), "Show Music in the sidebar");
 
-	assert.deepEqual(Object.keys(testing.en).sort(), Object.keys(testing.zh).sort());
-	for (const key of Object.keys(testing.zh)) {
-		assert.equal(typeof testing.zh[key], "string", `zh.${key}`);
-		assert.equal(typeof testing.en[key], "string", `en.${key}`);
+	locale.setActive("ja");
+	assert.equal(t("hiddenGroup"), testing.ja.hiddenGroup);
+	assert.equal(t("hideNamed", { name: "音楽" }), "「音楽」を「その他」に収納");
+	locale.setActive("pt");
+	assert.equal(t("hiddenGroup"), testing.pt.hiddenGroup);
+
+	const zhKeys = Object.keys(testing.zh).sort();
+	const placeholders = (text) => (text.match(/\{\w+\}/g) || []).sort();
+	for (const language of languages) {
+		const dictionary = testing.DICTIONARIES[language];
+		assert.deepEqual(Object.keys(dictionary).sort(), zhKeys, `${language} key set`);
+		for (const key of zhKeys) {
+			assert.equal(typeof dictionary[key], "string", `${language}.${key}`);
+			assert.ok(dictionary[key].length > 0, `${language}.${key} is non-empty`);
+			assert.deepEqual(
+				placeholders(dictionary[key]),
+				placeholders(testing.zh[key]),
+				`${language}.${key} keeps the same placeholders`
+			);
+		}
 	}
 
 	dispose();

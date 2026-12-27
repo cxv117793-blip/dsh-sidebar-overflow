@@ -9,7 +9,7 @@ import {
 	textOf,
 	walkHost,
 } from "./helpers/load-client.mjs";
-import { createComputedStyle, createFooterDocument } from "./helpers/mock-dom.mjs";
+import { createComputedStyle, createFooterDocument, createFooterSlotDocument } from "./helpers/mock-dom.mjs";
 
 const settle = async (turns = 4) => {
 	for (let i = 0; i < turns; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -89,6 +89,8 @@ function mountMenu(options = {}) {
 			ctx: {},
 			...(options.nativeSync ? { nativeSync: options.nativeSync } : {}),
 			...(options.nativeMenu === undefined ? {} : { nativeMenu: options.nativeMenu }),
+			...(options.footerEntryIds ? { footerEntryIds: options.footerEntryIds } : {}),
+			...(options.overflowT ? { t: options.overflowT } : {}),
 		},
 	};
 	const view = mountComponent(runtime, loaded.testing.OverflowMenu, props);
@@ -541,4 +543,106 @@ test("native mode labels search as pinned-panel-only while legacy mode keeps gen
 	const legacy = mountMenu({ hidden: [] });
 	const legacyInput = findNode(legacy.view.tree, (node) => node.type === "input");
 	assert.equal(legacyInput.props.placeholder, legacy.testing.zh.search);
+});
+
+const SLOT_IDS = ["cordis-panel", "workbuddy-row", "redteam-toggle", "dsh-sidebar-overflow.probe"];
+
+test("footer toggles write stable footer-entry keys, migrate legacy index keys, and hide the mapped button", async () => {
+	const dom = createFooterSlotDocument();
+	const { view, form } = mountMenu({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+		hidden: ["footer:0"],
+		footerEntryIds: () => SLOT_IDS,
+	});
+	let tree = view.tree;
+	// 旧键 footer:0 仍显示为已收起。
+	assert.ok(findNode(tree, (node) => node.props && node.props["aria-label"] === "把「用量 58.8M tokens」显示到侧边栏"));
+	assert.ok(findNode(tree, (node) => node.props && node.props["aria-label"] === "把「RedTeam」收进「更多」"));
+
+	const hideRed = findNode(tree, (node) => node.props && node.props["aria-label"] === "把「RedTeam」收进「更多」");
+	hideRed.props.onClick();
+	await settle();
+	tree = view.rerender();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["footer:0", "footer-entry:redteam-toggle"]);
+	assert.equal(dom.item2.style.display, "none", "stable key hides the mapped button");
+	assert.equal(dom.item0.style.display, "none", "the legacy footer:0 hide is still applied to its item");
+
+	const showCost = findNode(tree, (node) => node.props && node.props["aria-label"] === "把「用量 58.8M tokens」显示到侧边栏");
+	showCost.props.onClick();
+	await settle();
+	tree = view.rerender();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["footer-entry:redteam-toggle"]);
+	assert.equal(dom.item0.style.display, "inline-flex", "restoring removes the legacy index key");
+	assert.equal(dom.item2.style.display, "none", "the stable-key hide remains applied");
+});
+
+test("cleanup removes stale stable footer-entry keys but keeps valid ones", async () => {
+	const dom = createFooterSlotDocument();
+	const { view, form, testing } = mountMenu({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+		hidden: ["panel:gone", "footer:0", "footer-entry:redteam-toggle", "footer-entry:gone"],
+		footerEntryIds: () => SLOT_IDS,
+	});
+	let tree = view.tree;
+	assert.match(textOf(tree), /另有 2 个条目已失效或无法识别/);
+	const cleanup = findNode(tree, (node) => node.type === "button" && textOf(node) === testing.zh.cleanupStale);
+	cleanup.props.onClick();
+	await settle();
+	tree = view.rerender();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["footer:0", "footer-entry:redteam-toggle"]);
+});
+
+test("restoreOwned removes valid stable footer keys but keeps stale entry keys for cleanup", async () => {
+	const dom = createFooterSlotDocument();
+	const { view, form, pins, testing } = mountMenu({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+		hidden: ["panel:music", "footer:0", "footer-entry:redteam-toggle", "footer-entry:gone", "panel:gone"],
+		footerEntryIds: () => SLOT_IDS,
+	});
+	pins.ownedIds = () => ["music"];
+	pins.apply = () => true;
+	const restoreOwned = findNode(view.tree, (node) => node.type === "button" && textOf(node) === testing.zh.restoreOwned);
+	restoreOwned.props.onClick();
+	await settle();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["footer-entry:gone", "panel:gone"]);
+});
+
+test("footer falls back to index keys when the slot registry exposes no entry ids", async () => {
+	const dom = createFooterDocument();
+	const { view, form } = mountMenu({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+		hidden: [],
+	});
+	const hide = findNode(view.tree, (node) => node.props && node.props["aria-label"] === "把「余额」收进「更多」");
+	hide.props.onClick();
+	await settle();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["footer:1"]);
+});
+
+test("menu prefers the plugin-local translator injected in overflow", () => {
+	const local = (key) => `LOCAL:${key}`;
+	const { view } = mountMenu({ overflowT: local });
+	const root = view.tree;
+	assert.equal(root.props["aria-label"], "LOCAL:title");
+});
+
+test("DSH 0.4.0-rc.1 menu entries without the locked plugins row still render and keep panel:plugins stale", () => {
+	const rows = [
+		{ id: "music", label: "音乐", active: false },
+		{ id: "ssh", label: "SSH" },
+		{ id: "market", label: "插件市场", active: true },
+	];
+	const { view } = mountMenu({ rows, nativeMenu: true, hidden: ["panel:plugins", "panel:ssh"] });
+	const tree = view.tree;
+	assert.ok(findNode(tree, (node) => node.props && node.props["aria-label"] === "把「音乐」收进「更多」"));
+	assert.equal(findNode(tree, (node) => node.props && node.props["aria-label"] === "把「插件」收进「更多」"), undefined);
+	assert.match(textOf(tree), /另有 1 个条目已失效或无法识别/);
+});
+
+test("native customization detection accepts the separate 0.4.0-rc.1 entry-customization registration", () => {
+	const { testing } = loadClient();
+	const withNative = { slots: { entriesOfSlot: () => [{ options: { id: "entry-customization" } }] } };
+	assert.equal(testing.hasNativeCustomization(withNative), true);
+	const withoutNative = { slots: { entriesOfSlot: () => [{ options: { id: "dsh-sidebar-overflow.menu" } }] } };
+	assert.equal(testing.hasNativeCustomization(withoutNative), false);
 });

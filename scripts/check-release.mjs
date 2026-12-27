@@ -44,6 +44,12 @@ const required = [
 	"lib/client.js",
 	"locale/en.json",
 	"locale/zh.json",
+	"locale/ja.json",
+	"locale/es.json",
+	"locale/fr.json",
+	"locale/de.json",
+	"locale/ru.json",
+	"locale/pt.json",
 ];
 for (const relative of required) assert.ok(files.has(relative), `packed file missing: ${relative}`);
 for (const relative of files) {

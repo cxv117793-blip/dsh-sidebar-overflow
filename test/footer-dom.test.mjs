@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadClient } from "./helpers/load-client.mjs";
-import { MockElement, createComputedStyle, createFooterDocument } from "./helpers/mock-dom.mjs";
+import { MockElement, createComputedStyle, createFooterDocument, createFooterSlotDocument } from "./helpers/mock-dom.mjs";
 
 function loadWithFooter() {
 	const dom = createFooterDocument();
@@ -10,6 +10,16 @@ function loadWithFooter() {
 	});
 	return { ...loaded, ...dom };
 }
+
+function loadWithSlotFooter() {
+	const dom = createFooterSlotDocument();
+	const loaded = loadClient({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+	});
+	return { ...loaded, ...dom };
+}
+
+const SLOT_IDS = ["cordis-panel", "workbuddy-row", "redteam-toggle", "dsh-sidebar-overflow.probe"];
 
 test("footer enumeration unwraps display:contents layers and excludes the probe", () => {
 	const { testing, container, item0, item1, probe } = loadWithFooter();
@@ -259,4 +269,90 @@ test("footer DOM observer reattaches after the footer container is replaced", ()
 	}
 	assert.equal(observers[1].disconnected, true);
 	assert.ok(intervals.every((handle) => handle.cleared));
+});
+
+test("footer entry ids follow slot order and skip entries that render nothing", () => {
+	const { testing, container, item0, item2 } = loadWithSlotFooter();
+	const items = testing.footerItems(container, SLOT_IDS);
+	assert.deepEqual(
+		Array.from(items, (item) => [item.el, item.entryId]),
+		[
+			[item0, "cordis-panel"],
+			[item2, "redteam-toggle"],
+		]
+	);
+	assert.deepEqual(
+		Array.from(testing.readFooterItems(SLOT_IDS), (item) => ({
+			index: item.index,
+			entryId: item.entryId,
+			label: item.label,
+		})),
+		[
+			{ index: 0, entryId: "cordis-panel", label: "用量 58.8M tokens" },
+			{ index: 1, entryId: "redteam-toggle", label: "RedTeam" },
+		]
+	);
+	// 没有条目注册表时退回旧行为：只给序号，不给 entryId。
+	assert.deepEqual(
+		Array.from(testing.footerItems(container), (item) => item.entryId),
+		[undefined, undefined]
+	);
+});
+
+test("footer-entry keys hide the mapped button and coexist with legacy index keys", () => {
+	const { testing, item0, item2 } = loadWithSlotFooter();
+	assert.equal(testing.applyFooterHidden(["footer-entry:redteam-toggle"], SLOT_IDS), true);
+	assert.equal(item0.style.display, "inline-flex");
+	assert.equal(item2.style.display, "none");
+	// 旧键仍按渲染序号生效（含 null 条目被跳过后的序号）。
+	assert.equal(testing.applyFooterHidden(["footer-entry:redteam-toggle", "footer:0"], SLOT_IDS), true);
+	assert.equal(item0.style.display, "none");
+	// 稳定键优先：即使只给序号，也仍指向当前渲染序号的按钮。
+	assert.equal(testing.applyFooterHidden(["footer:1"], SLOT_IDS), true);
+	assert.equal(item0.style.display, "inline-flex");
+	assert.equal(item2.style.display, "none");
+	// 未知 entry id 不会误伤任何按钮。
+	assert.equal(testing.applyFooterHidden(["footer-entry:gone"], SLOT_IDS), true);
+	assert.equal(item0.style.display, "inline-flex", "original inline display is restored");
+	assert.equal(item2.style.display, "inline-flex", "original inline display is restored");
+	testing.restoreFooterHidden();
+	assert.equal(item2.style.display, "inline-flex");
+});
+
+test("footerSlotEntryIds sorts slot entries by order stably and tolerates a missing registry", () => {
+	const { testing } = loadWithFooter();
+	const entries = [
+		{ options: { id: "probe", order: 100000 } },
+		{ options: { id: "second", order: 50 } },
+		{ options: { id: "first", order: 0 } },
+		{ options: { id: "second-b", order: 50 } },
+	];
+	assert.deepEqual(Array.from(testing.footerSlotEntryIds({ entriesOfSlot: () => entries })), [
+		"first",
+		"second",
+		"second-b",
+		"probe",
+	]);
+	assert.equal(testing.footerSlotEntryIds(undefined), undefined);
+	assert.equal(testing.footerSlotEntryIds({}), undefined);
+	assert.equal(
+		testing.footerSlotEntryIds({
+			entriesOfSlot: () => {
+				throw new Error("boom");
+			},
+		}),
+		undefined
+	);
+});
+
+test("footer key parsers accept stable ids and keep index keys canonical", () => {
+	const { testing } = loadWithFooter();
+	assert.equal(testing.footerEntryIdFromKey("footer-entry:cordis-panel"), "cordis-panel");
+	assert.equal(testing.footerEntryIdFromKey("footer-entry:redteam:full"), "redteam:full");
+	assert.equal(testing.footerEntryIdFromKey("footer-entry:"), null);
+	assert.equal(testing.footerEntryIdFromKey("footer:0"), null);
+	assert.equal(testing.isFooterKey("footer:0"), true);
+	assert.equal(testing.isFooterKey("footer-entry:x"), true);
+	assert.equal(testing.isFooterKey("panel:x"), false);
+	assert.equal(testing.isFooterKey("garbage"), false);
 });

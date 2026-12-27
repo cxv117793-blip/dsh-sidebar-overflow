@@ -54,10 +54,11 @@ function createSnapshotStore(initial) {
 			value = next;
 			for (const listener of [...listeners]) listener();
 		},
+		listenerCount: () => listeners.size,
 	};
 }
 
-function createSidebar(initialIds = ["plugins", "music", "ssh", "market"]) {
+function createSidebar(initialIds = ["plugins", "music", "ssh", "market"], footerEntries = []) {
 	const slotsListeners = new Map();
 	let panelsStore;
 	let current;
@@ -85,7 +86,9 @@ function createSidebar(initialIds = ["plugins", "music", "ssh", "market"]) {
 	const entry = { inject: () => current.face };
 	const slots = {
 		entriesOfSlot(name) {
-			return name === "sidebar" ? [entry] : [];
+			if (name === "sidebar") return [entry];
+			if (name === "sidebar.footer.action") return footerEntries;
+			return [];
 		},
 		subscribe(name, listener) {
 			if (!slotsListeners.has(name)) slotsListeners.set(name, new Set());
@@ -98,6 +101,7 @@ function createSidebar(initialIds = ["plugins", "music", "ssh", "market"]) {
 		entry,
 		setPinnedCalls,
 		unpinned: () => current.pins.getSnapshot().unpinned,
+		entryPinsStore: () => current.pins,
 		panelsStore: () => panelsStore,
 		setPanels(ids) {
 			panelsStore.set(ids.map((id) => ({ id, label: id, order: 0 })));
@@ -146,6 +150,13 @@ function createLocale() {
 	let active = "zh";
 	return {
 		activeCalls: [],
+		getSnapshot: () => ({ active }),
+		setActive(next) {
+			active = next;
+		},
+		hasDictionary(namespace, locale) {
+			return Boolean(dictionaries.get(namespace)?.get(locale));
+		},
 		register(namespace, localeOrDicts, dict) {
 			const pairs = typeof localeOrDicts === "string" ? [[localeOrDicts, dict]] : Object.entries(localeOrDicts);
 			const bucket = dictionaries.get(namespace) || new Map();
@@ -208,9 +219,14 @@ function createDocumentMock() {
 	};
 }
 
-function bootApplication({ hidden = [], panels = ["plugins", "music", "ssh", "market"], status = "ready" } = {}) {
+function bootApplication({
+	hidden = [],
+	panels = ["plugins", "music", "ssh", "market"],
+	status = "ready",
+	footerEntries = [],
+} = {}) {
 	const scheduler = createScheduler();
-	const sidebar = createSidebar(panels);
+	const sidebar = createSidebar(panels, footerEntries);
 	const form = createConfigForm(hidden, status);
 	const locale = createLocale();
 	const document = createDocumentMock();
@@ -596,5 +612,56 @@ test("native pin then unpin before flush coalesces to the latest user intent", a
 	app.scheduler.tick(8000);
 	await flushAsync();
 	assert.deepEqual(Array.from(app.sidebar.unpinned()), ["music"]);
+	app.dispose();
+});
+
+test("disposing the plugin releases both panels and entryPins subscriptions", () => {
+	const app = bootApplication({ hidden: ["panel:music"] });
+	assert.ok(app.sidebar.panelsStore().listenerCount() >= 1, "panels store is observed while active");
+	assert.ok(app.sidebar.entryPinsStore().listenerCount() >= 1, "entryPins store is observed while active");
+	app.dispose();
+	assert.equal(app.sidebar.panelsStore().listenerCount(), 0, "panels subscription is released on dispose");
+	assert.equal(app.sidebar.entryPinsStore().listenerCount(), 0, "entryPins subscription is released on dispose");
+});
+
+test("all eight DSH 0.4.0-rc.1 locales are registered and the injected translator follows getSnapshot()", () => {
+	const app = bootApplication({ hidden: [] });
+	for (const language of ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"]) {
+		assert.equal(app.locale.hasDictionary("dsh-sidebar-overflow", language), true, `dictionary ${language}`);
+	}
+	const menu = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.menu");
+	const t = menu.options.inject().overflow.t;
+	assert.equal(t("hiddenGroup"), "已收进「更多」");
+	app.locale.setActive("ja");
+	assert.equal(t("hiddenGroup"), "「その他」に収納済み");
+	app.locale.setActive("pt-BR");
+	assert.equal(t("hiddenGroup"), "Guardados em «Mais»");
+	// 没有公开 getSnapshot 的旧宿主回退到 .snapshot 字段。
+	const fallbackApp = bootApplication({ hidden: [] });
+	delete fallbackApp.locale.getSnapshot;
+	fallbackApp.locale.snapshot = { active: "fr" };
+	const fallbackMenu = fallbackApp.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.menu");
+	assert.equal(fallbackMenu.options.inject().overflow.t("hiddenGroup"), "Rangés dans « Plus »");
+	fallbackApp.dispose();
+	app.dispose();
+});
+
+test("injected footerEntryIds returns footer slot ids in render order", () => {
+	const app = bootApplication({
+		hidden: [],
+		footerEntries: [
+			{ options: { id: "dsh-sidebar-overflow.probe", order: 100000 } },
+			{ options: { id: "redteam-full", order: 51 } },
+			{ options: { id: "redteam-toggle", order: 50 } },
+		],
+	});
+	const menu = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.menu");
+	const footer = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.probe");
+	assert.deepEqual(Array.from(menu.options.inject().overflow.footerEntryIds()), [
+		"redteam-toggle",
+		"redteam-full",
+		"dsh-sidebar-overflow.probe",
+	]);
+	assert.equal(footer.options.inject().overflow.footerEntryIds, menu.options.inject().overflow.footerEntryIds);
 	app.dispose();
 });

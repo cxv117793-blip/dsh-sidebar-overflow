@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 — 2026-12-27
+
+**DSH 0.4.0-rc.1 兼容、底部工具区稳定 id 与多语言正式版。** 配置格式继续兼容：`panel:<id>`、旧的 `footer:<index>` 全部有效，新写入的底部键升级为 `footer-entry:<entryId>`。
+
+### 新能力与修复
+
+- **适配 DSH 0.4.0-rc.1 扩展点变化**：原生 `entry-customization` 拆分为独立包 `@deepseek-ai/dsh-client-ui-entry-customization`，注册 id 仍为 `entry-customization`；`SidebarRoot` 传给「更多」菜单的 `entries` 不再包含 `plugins`。本插件继续识别原生模式，不再尝试渲染锁定行；残留的 `panel:plugins` 仍作为失效键提示并可清理。`setPinned`、`hooks.panels`、`hooks.entryPins`、`configForms.whileServed/mutate` 与槽位名均未变化。
+- **底部工具区稳定键 `footer-entry:<entryId>`**：0.4.0-rc.1 的 list 槽位为每个条目渲染 `[data-slot-item]` 的 `display:contents` 包裹层，顺序与 `entriesOfSlot` 按 `order` 稳定排序后一致。插件按该顺序把 DOM 按钮映射回官方注册的条目 id，插拔插件不再导致隐藏错位。拿不到注册表或旧宿主没有该包裹层时，自动退回旧的 `footer:<index>` 行为。
+- **旧配置平滑迁移**：`footer:<index>` 继续参与隐藏、计数、恢复与失效判定；用户在菜单里再次切换该项时，写入 `footer-entry:<id>` 并移除对应的旧序号键。`清理失效项` 与 `仅恢复插件收起项` 同时理解两种键，未知的 `footer-entry:` 只在槽位已挂载且注册表可读时判为失效。
+- **卸载清理泄漏修复**：`refreshPanelsSubscription()` 注册的 `offPanels` 此前未在插件停用/卸载时释放，旧 panels store 会一直持有回调闭包；现在与 `offEntryPins` 一并释放，并有回归测试确认两个 store 的监听数归零。
+- **热替换翻译兜底真正接入**：此前 `apply()` 里的本地 `t()` 没有传入菜单，属于死代码。现在通过 `overflow.t` 注入并优先于宿主 `props.t` 使用，`locale.register` 因 duplicate 失败时新 key 仍能正确显示；语言读取优先使用 0.4.0-rc.1 公开的 `locale.getSnapshot()`，旧宿主回退到 `.snapshot`。
+- **补齐 DSH 官方 8 种语言**：`zh` / `en` / `ja` / `es` / `fr` / `de` / `ru` / `pt` 全部注册扁平字典并新增 `locale/*.json` 元数据；未知语言走官方 fallback 链回退英文。
+
+### 验证
+
+- 自动化 **64 项全通过**（新增 14 项）：footer 条目映射与跳过空条目、稳定键与序号键共存/迁移、稳定键失效清理与恢复归属、无注册表时退回序号、`footerSlotEntryIds` 按 order 稳定排序、本地翻译优先、8 语言键集合与占位符一致、卸载释放 panels/entryPins 订阅、注入翻译跟随 `getSnapshot()` 与 `.snapshot` 回退、0.4.0-rc.1 无 `plugins` 的 entries 与独立包 `entry-customization` 检测。
+- `npm run check`、`npm run benchmark`（稳态写调用 0 次）、`npm run release:check`（10 → 16 个 packed 文件，含 8 个 locale 文件）全部通过。
+- 兼容性对照基于本机安装的 DSH **0.4.0-rc.1** `app.asar` 源码（`dsh-client-ui-sidebar`、`dsh-client-ui-entry-customization`、`dsh-client-ui-renderer`、`dsh-client-ui-slots`、`dsh-client-ui-settings`、`dsh-client-locale`）。本轮未重启正在承载本会话的桌面应用做界面复验，新客户端代码在下一次页面重建或应用重启后生效。
+
 ## 0.2.0 — 2026-12-20
 
 **原生双向持久化、失败重试与真实键盘验收。** 配置格式、槽位 id 与历史 `panel:` / `footer:` 键完全兼容。
