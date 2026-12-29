@@ -1,6 +1,6 @@
 {
   "name": "dsh-sidebar-overflow",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Sidebar Overflow — choose which left-sidebar entries stay visible and collect the rest into a More menu.",
   "type": "module",
   "main": "lib/index.js",
@@ -32,9 +32,7 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-store",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-ui-slots"
       ]
     },
     "manifestVersion": 1

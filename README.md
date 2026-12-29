@@ -3,7 +3,7 @@
 > **把左侧边栏里不常用的入口收进「更多」，哪些留在外面由你决定。**
 > 点一下收起、点一下放回，改完立刻生效，DSH 重启后依然记得。
 
-[![release](https://img.shields.io/badge/release-v0.3.0-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
+[![release](https://img.shields.io/badge/release-v0.4.0-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe)](https://github.com/deepseek-ai)
 [![node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@
 
 DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插件市场、自动化任务、灵枢、上下文洞察、WSL…… 常用的其实没几个。
 
-这个插件通过官方 `sidebar.panellist.actions` 槽位扩展「更多」菜单：原生菜单里的固定/取消固定都会同步进持久化配置并在重启后回放，同时补上搜索、底部工具区收纳、分级恢复、失败重试和失效项清理。DSH **0.4.0-rc.1** 与 **0.3.0-rc.4** 都自带行内取消固定和「更多」内恢复固定；插件检测到原生实现后会把未固定列表交给官方渲染，自己只追加增强区，避免同一浮层出现两套重复的恢复按钮。更老的 DSH 没有原生入口时，插件仍会自绘完整清单。
+这个插件通过官方 `sidebar.panellist.actions` 槽位扩展「更多」菜单，并通过 `settings.section` 在 DSH 设置页提供独立的「侧边栏收纳」配置面板：原生菜单里的固定/取消固定都会同步进持久化配置并在重启后回放，同时补上搜索、底部工具区收纳、分级恢复、失败重试和失效项清理。DSH **0.4.0-rc.1** 与 **0.3.0-rc.4** 都自带行内取消固定和「更多」内恢复固定；插件检测到原生实现后会把未固定列表交给官方渲染，自己只追加增强区，避免同一浮层出现两套重复的恢复按钮。更老的 DSH 没有原生入口时，插件仍会自绘完整清单。
 
 收进去的没有消失 —— 点「更多」照样能打开，点「显示到侧边栏」就回来。
 
@@ -26,11 +26,16 @@ DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插�
 
 ![搜索过滤](docs/search.png)
 
+也可以直接在 **设置 → 侧边栏收纳** 管理同一份配置：全宽搜索、按「已收进更多 / 留在侧边栏」分组、逐项切换并看到实时保存结果。
+
+![设置页里的侧边栏收纳配置面板](docs/settings-v040.png)
+
 ## 功能
 
 | | |
 |---|---|
 | **逐个选择** | 在插件自己的清单里逐行收起/放回；DSH 0.3.0-rc.4 的原生未固定行由官方菜单渲染，可直接打开或固定 |
+| **设置页配置面板** | DSH 0.4.0-rc.1 的 `设置 → 侧边栏收纳` 提供全量面板管理、搜索、分组计数、底部工具区与恢复动作；与「更多」菜单共享同一个表单和侧栏状态，任一处切换另一处立即同步 |
 | **搜索过滤** | 搜索框筛选本插件列出的仍在侧栏面板与底部按钮；无匹配时给明确空态。官方原生未固定区不受它过滤 |
 | **分级还原** | 「仅恢复插件收起项」只放回插件接管的条目并保留原生手动取消固定；「全部恢复」才清空全部配置并固定所有可固定面板 |
 | **原生双向同步** | 从官方行内图钉或自带「更多」取消固定也会被接管并写入 `hidden`；原生固定回来则移除配置，重启不回退、不反弹 |
@@ -68,7 +73,7 @@ https://github.com/cxv117793-blip/dsh-sidebar-overflow
 | 用途 | 地址 |
 |---|---|
 | 永远指向最新版（文件名固定） | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest/download/dsh-sidebar-overflow.tgz` |
-| 锁定 v0.3.0 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.3.0/dsh-sidebar-overflow-0.3.0.tgz` |
+| 锁定 v0.4.0 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.4.0/dsh-sidebar-overflow-0.4.0.tgz` |
 
 也可以先下载再装：
 
@@ -100,6 +105,8 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
 - 原生写入失败或宿主只读时，搜索框下方显示未保存数量与「立即重试」；恢复写入后自动消失；
 - 操作成功后有屏读状态播报；切换导致行卸载/重排时焦点跟到新的同名动作（原生模式跟到同名官方固定按钮，回车即可执行），全部恢复/清理后回到搜索框；
 
+也可以打开 **设置 → 侧边栏收纳**。设置面板读取官方面板与固定状态，列出全部可配置面板（不包含不可收起的「插件」入口）和底部工具区条目：已收纳与仍在侧栏的面板分别成组，搜索框同时筛选面板名与底部按钮名，每行右侧按钮直接切换，操作结果在面板顶部显示。它不依赖「更多」菜单是否打开，与菜单及侧栏行内图钉实时同步；保存失败、原生待保存队列与重试行为也完全一致。
+
 没有原生 `entry-customization` 的旧 DSH 上，插件自绘「已收进『更多』」分组，行为与 0.1.3 相同。
 
 「插件」这个入口是**故意锁死**的 —— 它是插件管理器的入口，收起来就没地方装插件了。0.4.0-rc.1 的「更多」菜单 `entries` 已由官方排除 `plugins`，因此增强区不再列出它；旧版宿主里它仍显示为锁定行并提示「该面板不能收起」，历史配置里的 `panel:plugins` 只会被当作失效项提示清理。
@@ -108,7 +115,7 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
 
 ## 配置
 
-选择存在 profile 的 `cordis.patch.yml` 里，由插件自己的 `Config` 声明：
+「更多」菜单和设置页的配置面板读写同一份数据，选择存在 profile 的 `cordis.patch.yml` 里，由插件自己的 `Config` 声明：
 
 ```yaml
 - id: dsh-sidebar-overflow
@@ -184,7 +191,7 @@ Host 半边（`lib/index.js`）只有 43 行，只声明设置项，`apply()` �
 不会。插件停用/卸载时只把自己收起的面板放回、保留你的手动取消固定，并用 `data-dso-hid` 标记还原被藏起来的底部按钮，不需要刷新自救。观察器与同步逻辑的异常会记录一次警告并继续重试，不会让整个侧边栏一起崩掉。
 
 **支持哪些 DSH 版本？**
-0.2.0 在 DSH **0.3.0-rc.4**（桌面版，Electron）上完成实机验证，包括真实键盘 Home/End、Esc、Enter、Tab、焦点交接、原生双向同步和重建保留。0.3.0 针对 **0.4.0-rc.1** 的 `app.asar` 源码逐项核对扩展点变化并补齐自动化回归（原生 `entry-customization` 拆包、`entries` 排除 `plugins`、`[data-slot-item]` 包裹层、`locale.getSnapshot()`、8 种语言）；0.3.0 发布前未重启承载会话的桌面应用做界面复验，升级后请在下一次页面重建/应用重启时确认。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入；没有声明 `engines.dsh` 硬约束，更老的版本请先在隔离 profile 验证。
+0.2.0 在 DSH **0.3.0-rc.4**（桌面版，Electron）上完成实机验证，包括真实键盘 Home/End、Esc、Enter、Tab、焦点交接、原生双向同步和重建保留。0.3.0 针对 **0.4.0-rc.1** 的 `app.asar` 源码逐项核对扩展点变化并补齐自动化回归（原生 `entry-customization` 拆包、`entries` 排除 `plugins`、`[data-slot-item]` 包裹层、`locale.getSnapshot()`、8 种语言）。0.4.0 已在真实 DSH **0.4.0-rc.1** 桌面端打开新设置面板并完成切换、落盘、侧栏同步与恢复验证；客户端注入清单同时清除了当前 DSH 已不存在的 `dsh-client-store`。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入；没有声明 `engines.dsh` 硬约束，更老的版本请先在隔离 profile 验证。
 
 ## 安全边界
 
@@ -219,7 +226,7 @@ dsh plugin --profile <profile> add file:<本仓库绝对路径>
 
 ```text
 lib/index.js      宿主半边：只声明 Config
-lib/client.js     浏览器半边：菜单 UI + 收纳逻辑
+lib/client.js     浏览器半边：更多菜单 + 设置页配置面板 + 收纳逻辑
 locale/{zh,en,ja,es,fr,de,ru,pt}.json
 cordis.patch.yml  loader 补丁，告诉 DSH 有这么一个插件
 icon.svg
@@ -247,6 +254,7 @@ they are back.
 
 Highlights:
 
+- **Settings panel.** DSH 0.4.0-rc.1 adds a dedicated **Settings → Sidebar overflow** section with the full configurable panel list, live pin state, search, grouped counts, footer actions and restore controls. It shares the same form, reconciler and native write queue as the More menu, so either surface updates the other and the sidebar immediately.
 - **Per-entry control.** Every row has a button that flips it between visible and collected.
 - **Search.** A filter box for the plugin's pinned-panel and footer rows, with a distinct empty state. Native unpinned rows above it are managed by DSH itself.
 - **Tiered restore.** Restore plugin-collected only releases entries owned by this plugin and leaves native manual unpins alone; Restore all clears every key and pins every pinnable panel.

@@ -83,10 +83,11 @@ function mountMenu(options = {}) {
 			dismissed += 1;
 		},
 		t: translator(loaded.testing.zh),
+		...(options.embedded ? { embedded: true } : {}),
 		overflow: {
 			form,
 			pins,
-			ctx: {},
+			ctx: options.ctx || {},
 			...(options.nativeSync ? { nativeSync: options.nativeSync } : {}),
 			...(options.nativeMenu === undefined ? {} : { nativeMenu: options.nativeMenu }),
 			...(options.footerEntryIds ? { footerEntryIds: options.footerEntryIds } : {}),
@@ -645,4 +646,139 @@ test("native customization detection accepts the separate 0.4.0-rc.1 entry-custo
 	assert.equal(testing.hasNativeCustomization(withNative), true);
 	const withoutNative = { slots: { entriesOfSlot: () => [{ options: { id: "dsh-sidebar-overflow.menu" } }] } };
 	assert.equal(testing.hasNativeCustomization(withoutNative), false);
+});
+
+test("native mode marks the root and keeps search plus alerts in a sticky head outside the scroll area", () => {
+	const nativeSync = {
+		store: {
+			getSnapshot: () => ({ status: "error", pending: 2, attempt: 3 }),
+			subscribe: () => () => {},
+		},
+		retry: () => {},
+	};
+	const native = mountMenu({ nativeMenu: true, nativeSync, hidden: ["panel:music"] });
+	const root = native.view.tree;
+	assert.equal(root.props.className, "dso-menu dso-menu--native", "native mode adds the separator modifier");
+	const head = findNode(root, (node) => node.props && node.props.className === "dso-head");
+	assert.ok(head, "search and alerts live in the sticky head");
+	assert.ok(findNode(head, (node) => node.type === "input"), "search input is inside the head");
+	assert.ok(findNode(head, (node) => node.props && node.props.className === "dso-persist"), "persistence alert is inside the head");
+	const scroll = findNode(root, (node) => node.props && node.props.className === "dso-scroll");
+	assert.equal(findNode(scroll, (node) => node.type === "input"), undefined, "search never scrolls with the list");
+	assert.equal(findNode(scroll, (node) => node.props && node.props.className === "dso-persist"), undefined);
+
+	const legacy = mountMenu({ hidden: [] });
+	assert.equal(legacy.view.tree.props.className, "dso-menu", "legacy mode draws no top separator");
+	assert.ok(findNode(legacy.view.tree, (node) => node.props && node.props.className === "dso-head"));
+});
+
+test("group titles split the count into its own node without changing the announced text", () => {
+	const dom = createFooterDocument();
+	const { view, testing } = mountMenu({
+		globals: { document: dom.document, getComputedStyle: createComputedStyle() },
+		hidden: ["panel:music"],
+	});
+	const tree = view.tree;
+	const titles = findAll(tree, (node) => node.props && node.props.className === "dso-groupTitle");
+	assert.ok(titles.length >= 2);
+	for (const title of titles) {
+		const counts = findAll(title, (node) => node.props && node.props.className === "dso-count");
+		assert.equal(counts.length, 1, "each group title carries one count node");
+		assert.match(textOf(counts[0]), /^ · \d+$/);
+	}
+	const hiddenTitle = titles.find((title) => textOf(title).includes(testing.zh.hiddenGroup));
+	assert.equal(textOf(hiddenTitle), `${testing.zh.hiddenGroup} · 1`);
+	const footerTitle = titles.find((title) => textOf(title).includes(testing.zh.footerGroup));
+	assert.equal(textOf(footerTitle), `${testing.zh.footerGroup} · 2`);
+});
+
+function officialSidebarCtx({ panels, unpinned = [] }) {
+	const panelsStore = { getSnapshot: () => panels, subscribe: () => () => {} };
+	const pinsStore = { getSnapshot: () => unpinned, subscribe: () => () => {} };
+	return {
+		slots: {
+			entriesOfSlot(name) {
+				if (name !== "sidebar") return [];
+				return [{ inject: () => ({ hooks: { panels: panelsStore, entryPins: pinsStore }, setPinned() {} }) }];
+			},
+		},
+	};
+}
+
+test("settings panel renders every official panel with real pin state, header, and no menu roles", () => {
+	const ctx = officialSidebarCtx({
+		panels: [
+			{ id: "plugins", label: "插件", order: 0 },
+			{ id: "music", label: "音乐", order: 1 },
+			{ id: "ssh", label: "SSH", order: 2 },
+			{ id: "market", label: "插件市场", order: 3 },
+		],
+		unpinned: ["music"],
+	});
+	const { view, testing } = mountMenu({ embedded: true, ctx, hidden: ["panel:ssh"] });
+	const tree = view.tree;
+	assert.equal(tree.props.className, "dso-settings");
+	assert.equal(tree.props.role, "region");
+	const header = findNode(tree, (node) => node.props && node.props.className === "dso-settingsHeader");
+	assert.ok(header);
+	assert.equal(textOf(findNode(header, (node) => node.type === "h2")), testing.zh.title);
+	assert.equal(textOf(findNode(header, (node) => node.type === "p")), testing.zh.settingsDescription);
+	assert.equal(findNode(tree, (node) => node.props && node.props.role === "menuitem"), undefined);
+
+	const labels = findAll(tree, (node) => node.props && node.props.className === "dso-rowMain");
+	assert.deepEqual(labels.map((node) => node.type), ["div", "div", "div"], "labels are not open-panel buttons in settings");
+	assert.deepEqual(labels.map(textOf), ["音乐", "SSH", "插件市场"], "locked plugins entry is omitted; unpinned music is included");
+	const titles = findAll(tree, (node) => node.props && node.props.className === "dso-groupTitle");
+	assert.ok(titles.some((title) => textOf(title) === `${testing.zh.hiddenGroup} · 2`), "native unpin + configured hide are both collected");
+	assert.ok(titles.some((title) => textOf(title) === `${testing.zh.shownGroup} · 1`));
+	assert.equal(findNode(tree, (node) => node.props && node.props.placeholder === testing.zh.searchPinned), undefined);
+	assert.ok(findNode(tree, (node) => node.props && node.props.placeholder === testing.zh.search));
+});
+
+test("settings panel toggles through the shared config, pin reconciler, and visible live status", async () => {
+	const ctx = officialSidebarCtx({
+		panels: [
+			{ id: "music", label: "音乐", order: 1 },
+			{ id: "ssh", label: "SSH", order: 2 },
+			{ id: "market", label: "插件市场", order: 3 },
+		],
+		unpinned: ["music"],
+	});
+	const explicit = [];
+	const pins = {
+		apply() {
+			return true;
+		},
+		release() {},
+		setPinned(...args) {
+			explicit.push(args);
+		},
+		ownedIds: () => [],
+	};
+	const { view, form, testing } = mountMenu({ embedded: true, ctx, pins, hidden: ["panel:ssh"] });
+	let tree = view.tree;
+	const hide = findNode(tree, (node) => node.props && node.props["aria-label"] === testing.zh.hideNamed.replace("{name}", "插件市场"));
+	assert.ok(hide);
+	assert.equal(hide.props.role, undefined);
+	hide.props.onClick();
+	await settle();
+	tree = view.rerender();
+	assert.deepEqual(form.getSnapshot().value.hidden, ["panel:ssh", "panel:market"]);
+	assert.deepEqual(explicit, [["market", false]]);
+	const status = findNode(tree, (node) => node.props && node.props.className === "dso-settingsStatus");
+	assert.equal(status.type, "p");
+	assert.equal(status.props.role, "status");
+	assert.equal(textOf(status), testing.zh.collectedStatus.replace("{name}", "插件市场"));
+	assert.ok(findNode(tree, (node) => node.props && node.props["aria-label"] === testing.zh.showNamed.replace("{name}", "插件市场")));
+});
+
+test("settings panel distinguishes an unavailable official panel list from a normal empty menu", () => {
+	const { view, testing } = mountMenu({
+		embedded: true,
+		ctx: officialSidebarCtx({ panels: [] }),
+		hidden: [],
+	});
+	const tree = view.tree;
+	assert.equal(findNode(tree, (node) => node.props && node.props.className === "dso-empty").props.children, testing.zh.settingsEmpty);
+	assert.equal(textOf(tree).includes(testing.zh.noHidden), false);
 });

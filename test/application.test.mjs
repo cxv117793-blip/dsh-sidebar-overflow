@@ -247,6 +247,10 @@ function bootApplication({
 		},
 		slots: {
 			...sidebar.slots,
+			inject(name, register) {
+				assert.equal(name, "settings.section");
+				return register();
+			},
 			register(options, component) {
 				registeredSlots.push({ options, component });
 				return () => {};
@@ -300,14 +304,23 @@ test("real apply() registers localized menu/footer slots and restores configured
 
 	const menu = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.menu");
 	const footer = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow.probe");
+	const settings = app.registeredSlots.find((slot) => slot.options.id === "dsh-sidebar-overflow" && slot.options.name === "settings.section");
 	assert.ok(menu);
 	assert.ok(footer);
+	assert.ok(settings, "official settings page receives a dedicated plugin section");
 	assert.equal(menu.options.name, "sidebar.panellist.actions");
 	assert.equal(footer.options.name, "sidebar.footer.action");
+	assert.equal(settings.options.name, "settings.section");
+	assert.equal(settings.options.order, 70);
+	assert.equal(settings.options.locale, "dsh-sidebar-overflow");
+	assert.equal(settings.options.label(), "侧边栏收纳");
 	const overflow = menu.options.inject().overflow;
 	assert.equal(overflow.form, app.form);
 	assert.equal(typeof overflow.pins.apply, "function");
 	assert.equal(footer.options.inject().overflow.pins, overflow.pins);
+	assert.equal(settings.options.inject().overflow.form, app.form);
+	assert.equal(settings.options.inject().overflow.pins, overflow.pins);
+	assert.equal(settings.component.name, "SettingsPanel");
 
 	// 用户原生取消固定 market：插件接管并排队持久化；停用时把它作为 owned 一并还原。
 	app.sidebar.entry.inject().setPinned("market", false);
@@ -354,6 +367,7 @@ test("real apply() recovers when configForms becomes ready or the sidebar slot a
 		configForms: { get: () => form, whileServed: (namespaces, register) => register() || (() => {}) },
 		slots: {
 			...sidebarSlots,
+			inject: (name, register) => register(),
 			register: () => () => {},
 		},
 		effect(fn) {

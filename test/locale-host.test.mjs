@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { loadClient } from "./helpers/load-client.mjs";
 
 function fakeLocale(initial = "zh") {
@@ -108,6 +111,16 @@ test("host half remains a declarative volatile Config provider", async () => {
 	assert.ok(host.Config);
 	assert.throws(() => host.Config({ hidden: [42] }), /expected string/i);
 	assert.doesNotThrow(() => host.Config({ hidden: ["panel:music", "footer:0"] }));
+});
+
+test("client manifest injects only the runtime packages this plugin actually uses", () => {
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+	const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+	assert.deepEqual(pkg.dsh.client.inject, [
+		"@deepseek-ai/dsh-client-locale",
+		"@deepseek-ai/dsh-client-ui-slots",
+	]);
+	assert.equal(pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-store"), false);
 });
 
 test("duplicate locale dictionaries from a hot-replaced instance do not abort plugin registration", () => {
