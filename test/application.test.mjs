@@ -248,7 +248,10 @@ function bootApplication({
 		slots: {
 			...sidebar.slots,
 			inject(name, register) {
-				assert.equal(name, "settings.section");
+				assert.ok(
+					["sidebar.panellist.actions", "sidebar.footer.action", "settings.section"].includes(name),
+					`unexpected slot inject: ${name}`
+				);
 				return register();
 			},
 			register(options, component) {
@@ -678,4 +681,120 @@ test("injected footerEntryIds returns footer slot ids in render order", () => {
 	]);
 	assert.equal(footer.options.inject().overflow.footerEntryIds, menu.options.inject().overflow.footerEntryIds);
 	app.dispose();
+});
+
+// DSH 0.4.0-rc.2 回归：配置镜像（whileServed）比 sidebar 插件的子槽位声明先到。
+// 旧实现直接 register 会抛 `slot ... is not declared` 并把子纤维置为 FAILED，
+// 之后 hidden 里的面板不会再被收起、菜单文案也因 inactive context 退回英文。
+test("late slot declarations are awaited through slots.inject without failing the plugin fiber", () => {
+	const scheduler = createScheduler();
+	const sidebar = createSidebar(["plugins", "music", "ssh"]);
+	const form = createConfigForm(["panel:music", "panel:ssh"]);
+	const locale = createLocale();
+	const document = createDocumentMock();
+	const disposers = [];
+	const registeredSlots = [];
+	const declared = new Set();
+	const waiters = new Map();
+	const active = new Map();
+
+	const disposeEntry = (entry) => {
+		const index = registeredSlots.indexOf(entry);
+		if (index >= 0) registeredSlots.splice(index, 1);
+	};
+	const declare = (name) => {
+		if (declared.has(name)) return;
+		declared.add(name);
+		for (const waiter of [...(waiters.get(name) || [])]) {
+			const off = waiter.callback();
+			const cleanup = typeof off === "function" ? off : () => {};
+			if (!active.has(name)) active.set(name, new Map());
+			active.get(name).set(waiter, cleanup);
+		}
+	};
+	const undeclare = (name) => {
+		if (!declared.has(name)) return;
+		declared.delete(name);
+		for (const cleanup of [...(active.get(name) || new Map()).values()].reverse()) cleanup();
+		active.delete(name);
+	};
+	const sub = {
+		locale,
+		configForms: {
+			get: () => form,
+			whileServed: (namespaces, register) => register() || (() => {}),
+		},
+		slots: {
+			...sidebar.slots,
+			inject(name, callback) {
+				const waiter = { callback };
+				if (!waiters.has(name)) waiters.set(name, new Set());
+				waiters.get(name).add(waiter);
+				if (declared.has(name)) {
+					const off = callback();
+					const cleanup = typeof off === "function" ? off : () => {};
+					if (!active.has(name)) active.set(name, new Map());
+					active.get(name).set(waiter, cleanup);
+				}
+				return () => {
+					waiters.get(name)?.delete(waiter);
+					active.get(name)?.get(waiter)?.();
+					active.get(name)?.delete(waiter);
+				};
+			},
+			register(options, component) {
+				if (!declared.has(options.name)) {
+					throw new Error(`slot "${options.name}" is not declared (a parent entry's children table must declare it)`);
+				}
+				const entry = { options, component };
+				registeredSlots.push(entry);
+				return () => disposeEntry(entry);
+			},
+		},
+		effect(fn) {
+			const off = fn();
+			if (typeof off === "function") disposers.push(off);
+			return () => {};
+		},
+	};
+	const ctx = { effect: sub.effect, inject: (dependencies, callback) => callback(sub) };
+	const { exports } = loadClient({
+		globals: {
+			document,
+			setTimeout: scheduler.setTimeout,
+			clearTimeout: scheduler.clearTimeout,
+			setInterval: scheduler.setInterval,
+			clearInterval: scheduler.clearInterval,
+		},
+	});
+
+	// 不抛异常：槽位都还没声明时注册被挂起，配置回放照常完成。
+	assert.doesNotThrow(() => exports.apply(ctx));
+	assert.equal(registeredSlots.length, 0, "no slot entry can exist before its slot is declared");
+	assert.deepEqual(Array.from(sidebar.unpinned()), ["music", "ssh"], "pin replay is independent of slot declarations");
+
+	// 父条目声明子槽位后，三处入口自动补注册。
+	declare("sidebar.panellist.actions");
+	declare("sidebar.footer.action");
+	declare("settings.section");
+	assert.equal(registeredSlots.length, 3);
+	assert.deepEqual(
+		registeredSlots.map((slot) => slot.options.name).sort(),
+		["settings.section", "sidebar.footer.action", "sidebar.panellist.actions"]
+	);
+
+	// 父条目重建：声明先塌缩再重建，插件跟随注销并重新注册，不重复也不丢。
+	undeclare("sidebar.panellist.actions");
+	assert.equal(registeredSlots.some((slot) => slot.options.name === "sidebar.panellist.actions"), false);
+	declare("sidebar.panellist.actions");
+	assert.equal(registeredSlots.filter((slot) => slot.options.name === "sidebar.panellist.actions").length, 1);
+	assert.deepEqual(Array.from(sidebar.unpinned()), ["music", "ssh"]);
+
+	// 即使某个槽位声明后注册仍失败，等待器的错误也在单独回调里抛出，不会让
+	// 已成功的配置回放与其余入口一起失效（此处只验证清理不抛）。
+	undeclare("sidebar.footer.action");
+	undeclare("settings.section");
+	for (const off of disposers.reverse()) off();
+	sidebar.entry.inject().setPinned("music", true);
+	assert.equal(sidebar.unpinned().includes("music"), false);
 });
