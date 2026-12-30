@@ -3,7 +3,7 @@
 > **把左侧边栏里不常用的入口收进「更多」，哪些留在外面由你决定。**
 > 点一下收起、点一下放回，改完立刻生效，DSH 重启后依然记得。
 
-[![release](https://img.shields.io/badge/release-v0.4.0-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
+[![release](https://img.shields.io/badge/release-v0.4.1-2ea44f)](https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest)
 [![DSH](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4d6bfe)](https://github.com/deepseek-ai)
 [![node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@
 
 DSH 的左侧边栏装得下十几个入口之后就开始拥挤：插件、插件市场、自动化任务、灵枢、上下文洞察、WSL…… 常用的其实没几个。
 
-这个插件通过官方 `sidebar.panellist.actions` 槽位扩展「更多」菜单，并通过 `settings.section` 在 DSH 设置页提供独立的「侧边栏收纳」配置面板：原生菜单里的固定/取消固定都会同步进持久化配置并在重启后回放，同时补上搜索、底部工具区收纳、分级恢复、失败重试和失效项清理。DSH **0.4.0-rc.1** 与 **0.3.0-rc.4** 都自带行内取消固定和「更多」内恢复固定；插件检测到原生实现后会把未固定列表交给官方渲染，自己只追加增强区，避免同一浮层出现两套重复的恢复按钮。更老的 DSH 没有原生入口时，插件仍会自绘完整清单。
+这个插件通过官方 `sidebar.panellist.actions` 槽位扩展「更多」菜单，并通过 `settings.section` 在 DSH 设置页提供独立的「侧边栏收纳」配置面板：原生菜单里的固定/取消固定都会同步进持久化配置并在重启后回放，同时补上搜索、底部工具区收纳、分级恢复、失败重试和失效项清理。DSH **0.4.0-rc.1 / rc.2** 与 **0.3.0-rc.4** 都自带行内取消固定和「更多」内恢复固定；插件检测到原生实现后会把未固定列表交给官方渲染，自己只追加增强区，避免同一浮层出现两套重复的恢复按钮。更老的 DSH 没有原生入口时，插件仍会自绘完整清单。
 
 收进去的没有消失 —— 点「更多」照样能打开，点「显示到侧边栏」就回来。
 
@@ -73,7 +73,7 @@ https://github.com/cxv117793-blip/dsh-sidebar-overflow
 | 用途 | 地址 |
 |---|---|
 | 永远指向最新版（文件名固定） | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/latest/download/dsh-sidebar-overflow.tgz` |
-| 锁定 v0.4.0 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.4.0/dsh-sidebar-overflow-0.4.0.tgz` |
+| 锁定 v0.4.1 | `https://github.com/cxv117793-blip/dsh-sidebar-overflow/releases/download/v0.4.1/dsh-sidebar-overflow-0.4.1.tgz` |
 
 也可以先下载再装：
 
@@ -92,11 +92,11 @@ dsh plugin --profile <你的profile> add file:<本仓库绝对路径>
 
 **完全退出应用**（`文件 → 退出`，或托盘右键退出）再启动。
 
-客户端模块在应用启动时装配。装好后在 DSH 0.4.0-rc.1 / 0.3.0-rc.4 中原生「更多」始终存在，本插件的增强区排在其后；编辑器/热刷新场景仅在宿主明确重新加载该插件代码后才会生效。
+客户端模块在应用启动时装配。装好后在 DSH 0.4.0-rc.1 / rc.2 / 0.3.0-rc.4 中原生「更多」始终存在，本插件的增强区排在其后；编辑器/热刷新场景仅在宿主明确重新加载该插件代码后才会生效。
 
 ## 使用
 
-点侧边栏里的「更多」。在 DSH 0.4.0-rc.1（0.3.0-rc.4 布局相同）：
+点侧边栏里的「更多」。在 DSH 0.4.0-rc.1 / rc.2（0.3.0-rc.4 布局相同）：
 
 - 上方是**官方原生未固定区**：每行有图标，点名称直接打开、不改固定状态；右侧图钉把该入口放回侧边栏，本插件把这次原生恢复写入配置，之后巡检不会抢回收起；直接点侧栏行内图钉取消固定也会自动加入 `hidden`；
 - 插件增强区顶部是「搜索仍在侧边栏的面板…」，随后是「已收进更多 · N」计数与「清理失效项」「仅恢复插件收起项」「全部恢复」；
@@ -191,7 +191,7 @@ Host 半边（`lib/index.js`）只有 43 行，只声明设置项，`apply()` �
 不会。插件停用/卸载时只把自己收起的面板放回、保留你的手动取消固定，并用 `data-dso-hid` 标记还原被藏起来的底部按钮，不需要刷新自救。观察器与同步逻辑的异常会记录一次警告并继续重试，不会让整个侧边栏一起崩掉。
 
 **支持哪些 DSH 版本？**
-0.2.0 在 DSH **0.3.0-rc.4**（桌面版，Electron）上完成实机验证，包括真实键盘 Home/End、Esc、Enter、Tab、焦点交接、原生双向同步和重建保留。0.3.0 针对 **0.4.0-rc.1** 的 `app.asar` 源码逐项核对扩展点变化并补齐自动化回归（原生 `entry-customization` 拆包、`entries` 排除 `plugins`、`[data-slot-item]` 包裹层、`locale.getSnapshot()`、8 种语言）。0.4.0 已在真实 DSH **0.4.0-rc.1** 桌面端打开新设置面板并完成切换、落盘、侧栏同步与恢复验证；客户端注入清单同时清除了当前 DSH 已不存在的 `dsh-client-store`。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入；没有声明 `engines.dsh` 硬约束，更老的版本请先在隔离 profile 验证。
+0.2.0 在 DSH **0.3.0-rc.4**（桌面版，Electron）上完成实机验证，包括真实键盘 Home/End、Esc、Enter、Tab、焦点交接、原生双向同步和重建保留。0.3.0 针对 **0.4.0-rc.1** 的 `app.asar` 源码逐项核对扩展点变化并补齐自动化回归（原生 `entry-customization` 拆包、`entries` 排除 `plugins`、`[data-slot-item]` 包裹层、`locale.getSnapshot()`、8 种语言）。0.4.0 已在真实 DSH **0.4.0-rc.1** 桌面端打开新设置面板并完成切换、落盘、侧栏同步与恢复验证；客户端注入清单同时清除了当前 DSH 已不存在的 `dsh-client-store`。0.4.1 修复在真实 DSH **0.4.0-rc.2** 上复现并验证的启动时序问题（见 `CHANGELOG.md`）。插件只硬依赖 `slots`，`locale` 与 `configForms` 走子纤维注入；没有声明 `engines.dsh` 硬约束，更老的版本请先在隔离 profile 验证。
 
 ## 安全边界
 

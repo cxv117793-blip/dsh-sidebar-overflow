@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.1 — 2026-12-30
+
+**DSH 0.4.0-rc.2 修复：启动后已收纳面板不再展开，更多菜单恢复中文与正确计数。**
+
+### 症状
+
+- 重启 DSH 0.4.0-rc.2 后，profile 配置里的 9 个 `panel:*` 仍然存在，但侧栏仍显示全部面板；「更多」菜单显示「还没有收起的面板」，且插件文案退回英文。
+
+### 根因
+
+- 插件在 `ctx.inject(["locale", "configForms"])` 子纤维里通过 `configForms.whileServed` 直接调用 `slots.register("sidebar.panellist.actions")` 等子槽位。rc.2 的启动时序下，配置镜像先于 sidebar 插件完成子槽位声明，`slots.register` 抛出 `slot "sidebar.panellist.actions" is not declared`，子纤维随即进入 `FAILED`。副作用是配置回放（`pins.apply`）停止、`owned` 清空，且 `ctx.locale` 访问因 `inactive context` 失败而回退英文文案。
+
+### 修复
+
+- 新增 `registerSlotEntry`：菜单、底部工具区探针、`settings.section` 三处注册统一走 `slots.inject`，等待槽位声明就绪后自动注册；父条目重建（声明 epoch 变化）时自动注销并重新注册；旧宿主没有 `slots.inject` 时保留直接注册回退。
+
+### 验证
+
+- 自动化 **71 项全通过**（新增 1 项槽位晚声明与重建回归）；`npm run check`、`npm run benchmark`（稳态 0 次写入）与 `npm run release:check` 均通过。
+- 真实桌面 **DSH 0.4.0-rc.2** 刷新后：侧栏只保留「插件 / 更多」，更多菜单显示「已收进「更多」· 9」，子纤维为 `ACTIVE`、无错误，`owned` 9 项，菜单/底部/设置槽位全部注册，文案恢复中文。
+
 ## 0.4.0 — 2026-12-29
 
 **官方设置页配置面板、菜单细节打磨与客户端清单清理。**
